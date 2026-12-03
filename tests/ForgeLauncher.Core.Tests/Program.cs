@@ -20,7 +20,7 @@ internal static class Program
 {
     private static async Task<int> Main()
     {
-        var tests = new[] { typeof(Tests), typeof(ViewModelTests) }
+        var tests = new[] { typeof(Tests), typeof(ViewModelTests), typeof(XamlBindingTests) }
             .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static))
             .Where(m => m.GetCustomAttribute<TestAttribute>() is not null)
             .OrderBy(m => m.Name)

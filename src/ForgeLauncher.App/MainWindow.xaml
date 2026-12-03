@@ -518,7 +518,7 @@
         <DockPanel Grid.Row="3" Margin="16,8,16,10">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
                 <ProgressBar Width="120" Height="4" Margin="0,0,10,0" VerticalAlignment="Center"
-                             Value="{Binding PingPercent}" Maximum="100"
+                             Value="{Binding PingPercent, Mode=OneWay}" Maximum="100"
                              Visibility="{Binding IsPinging, Converter={StaticResource BoolToVisibility}}"
                              ToolTip="Pinging servers" />
                 <TextBlock Text="{Binding CountText}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
@@ -542,7 +542,7 @@
                 <StackPanel>
                     <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
                     <TextBlock Text="{Binding Stage}" Margin="0,12,0,6" />
-                    <ProgressBar Height="6" Maximum="100" Value="{Binding Percent}" IsIndeterminate="{Binding IsIndeterminate}" />
+                    <ProgressBar Height="6" Maximum="100" Value="{Binding Percent, Mode=OneWay}" IsIndeterminate="{Binding IsIndeterminate}" />
                     <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" Margin="0,8,0,0" />
                     <Button Content="Cancel" Command="{Binding CancelCommand}" HorizontalAlignment="Right" Margin="0,16,0,0" MinWidth="90" />
                 </StackPanel>
