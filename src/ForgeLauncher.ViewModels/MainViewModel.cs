@@ -33,7 +33,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private Dictionary<IPEndPoint, ServerRowViewModel> _byEndpoint = new();
     private ServerFilter _filterSnapshot;
     private CancellationTokenSource? _pingCts;
+    private static readonly TimeSpan SteamPauseAfterLaunch = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan SteamRetryInterval = TimeSpan.FromSeconds(15);
+
     private DateTime _steamPausedUntil = DateTime.MinValue;
+    private DateTime _lastSteamRetry = DateTime.MinValue;
     private DateTime _lastPingStart = DateTime.MinValue;
     private DateTime _lastUpdateCheck = DateTime.MinValue;
     private bool _filterDirty;
@@ -248,6 +252,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void OnTick()
     {
         DrainPingResults();
+        MaintainSteamConnection();
 
         // Debounced filter refresh so typing in the search box stays smooth.
         if (_filterDirty && DateTime.UtcNow - _filterChangedAt > TimeSpan.FromMilliseconds(200))
@@ -474,10 +479,18 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (password is null) return;
         }
 
-        if (entry.Mods.Count > 0 && !SteamAllowed())
+        if (entry.Mods.Count > 0)
         {
-            _ui.ShowError("Steam needed", "Steam must be running to download mods. Start Steam and try again.");
-            return;
+            // Joining is a deliberate action, so end any post-launch pause and connect now.
+            _steamPausedUntil = DateTime.MinValue;
+            if (!_steam.TryConnect())
+            {
+                UpdateSteamStatus();
+                _ui.ShowError("Steam needed",
+                    $"ForgeLauncher couldn't connect to Steam, which it needs to download mods.\n\n{_steam.LastError ?? "Make sure Steam is running and logged in."}");
+                return;
+            }
+            UpdateSteamStatus();
         }
 
         var ct = Join.Start($"Joining {row.Name}");
@@ -493,7 +506,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             }
 
             if (_settings.Launch.Method == Core.Launch.LaunchMethod.Steam)
-                _steamPausedUntil = DateTime.UtcNow.AddSeconds(90);
+                _steamPausedUntil = DateTime.UtcNow + SteamPauseAfterLaunch;
 
             _settings.AddHistory(ToSaved(entry));
             Save();
@@ -527,7 +540,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             var outcome = await _launcher.LaunchModdedAsync([], _settings, dayz, null, ct);
             StatusText = outcome.Message;
             if (!outcome.Success) _ui.ShowError("Couldn't start DayZ", outcome.Message);
-            else if (_settings.Launch.Method == Core.Launch.LaunchMethod.Steam) _steamPausedUntil = DateTime.UtcNow.AddSeconds(90);
+            else if (_settings.Launch.Method == Core.Launch.LaunchMethod.Steam) _steamPausedUntil = DateTime.UtcNow + SteamPauseAfterLaunch;
         }
         finally
         {
@@ -620,6 +633,35 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     // ---- Steam / DayZ / updates -------------------------------------------------------------
 
     private bool SteamAllowed() => DateTime.UtcNow >= _steamPausedUntil;
+
+    /// <summary>
+    /// Keeps the Steam link alive without the user pressing Connect: after a Steam launch we step
+    /// away until DayZ's process shows up (or the pause runs out), and if Steam wasn't running we
+    /// retry every few seconds so starting Steam later just works.
+    /// </summary>
+    private void MaintainSteamConnection()
+    {
+        if (_steam.IsConnected) return;
+        var now = DateTime.UtcNow;
+
+        if (_steamPausedUntil != DateTime.MinValue)
+        {
+            if (now < _steamPausedUntil && !DayZLocator.IsDayZRunning()) return;
+            _steamPausedUntil = DateTime.MinValue;
+        }
+        else if (now - _lastSteamRetry < SteamRetryInterval)
+        {
+            return;
+        }
+
+        _lastSteamRetry = now;
+        if (_steam.TryConnect())
+        {
+            if (DayZPath is null) ResolveDayZ();
+            Details.RefreshModStatus();
+        }
+        UpdateSteamStatus();
+    }
 
     private void ConnectSteam()
     {
