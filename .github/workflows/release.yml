@@ -1,0 +1,78 @@
+name: Release
+
+# Push a tag like v0.2.0 to build, package and publish a release.
+# Installed copies of ForgeLauncher pick it up automatically through Velopack.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release (e.g. 0.2.0). A tag v<version> is created.'
+        required: true
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_ROLL_FORWARD: Major
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Work out version
+        id: v
+        shell: pwsh
+        run: |
+          $version = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ inputs.version }}' } else { '${{ github.ref_name }}'.TrimStart('v') }
+          if ($version -notmatch '^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$') { throw "Bad version '$version'" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "tag=v$version" >> $env:GITHUB_OUTPUT
+
+      - name: Fetch dependencies
+        shell: pwsh
+        run: ./tools/fetch-deps.ps1
+
+      - name: Run tests
+        run: dotnet run --project tests/ForgeLauncher.Core.Tests -c Release
+
+      - name: Publish
+        run: dotnet publish src/ForgeLauncher.App -c Release -r win-x64 --self-contained true -p:Version=${{ steps.v.outputs.version }} -o publish
+
+      - name: Check Steam runtime is bundled
+        shell: pwsh
+        run: if (-not (Test-Path publish/steam_api64.dll)) { throw 'steam_api64.dll is missing from the publish output' }
+
+      - name: Install Velopack CLI
+        run: dotnet tool install -g vpk
+
+      - name: Download previous release (enables small delta updates)
+        continue-on-error: true
+        run: vpk download github --repoUrl https://github.com/${{ github.repository }} --token ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Package
+        run: >
+          vpk pack
+          --packId ForgeLauncher
+          --packVersion ${{ steps.v.outputs.version }}
+          --packDir publish
+          --mainExe ForgeLauncher.exe
+          --packTitle ForgeLauncher
+          --packAuthors LibexiL
+          --icon src/ForgeLauncher.App/Assets/ForgeLauncher.ico
+
+      - name: Publish GitHub release
+        run: >
+          vpk upload github
+          --repoUrl https://github.com/${{ github.repository }}
+          --token ${{ secrets.GITHUB_TOKEN }}
+          --publish
+          --releaseName "ForgeLauncher ${{ steps.v.outputs.version }}"
+          --tag ${{ steps.v.outputs.tag }}

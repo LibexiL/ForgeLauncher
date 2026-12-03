@@ -1,0 +1,552 @@
+<Window x:Class="ForgeLauncher.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ForgeLauncher"
+        Icon="pack://application:,,,/Assets/ForgeLauncher.ico"
+        Width="1440" Height="880"
+        MinWidth="1100" MinHeight="640"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <!-- Context menu shared by all three server grids. -->
+        <ContextMenu x:Key="ServerRowMenu">
+            <MenuItem Header="Join"
+                      Command="{Binding PlacementTarget.Tag.JoinCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      CommandParameter="{Binding}" />
+            <MenuItem Header="Add / remove favorite"
+                      Command="{Binding PlacementTarget.Tag.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      CommandParameter="{Binding}" />
+            <Separator />
+            <MenuItem Header="Copy address"
+                      Command="{Binding PlacementTarget.Tag.CopyAddressCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      CommandParameter="{Binding}" />
+            <MenuItem Header="Open on BattleMetrics"
+                      Command="{Binding PlacementTarget.Tag.OpenBattleMetricsCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                      CommandParameter="{Binding}" />
+        </ContextMenu>
+
+        <Style x:Key="ServerRowStyle" TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+            <Setter Property="ContextMenu" Value="{StaticResource ServerRowMenu}" />
+            <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}" />
+        </Style>
+
+        <Style x:Key="ServerGridStyle" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+            <Setter Property="AutoGenerateColumns" Value="False" />
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="CanUserAddRows" Value="False" />
+            <Setter Property="CanUserDeleteRows" Value="False" />
+            <Setter Property="CanUserResizeRows" Value="False" />
+            <Setter Property="SelectionMode" Value="Single" />
+            <Setter Property="SelectionUnit" Value="FullRow" />
+            <Setter Property="HeadersVisibility" Value="Column" />
+            <Setter Property="GridLinesVisibility" Value="None" />
+            <Setter Property="EnableRowVirtualization" Value="True" />
+            <Setter Property="EnableColumnVirtualization" Value="True" />
+            <Setter Property="VirtualizingPanel.VirtualizationMode" Value="Recycling" />
+            <Setter Property="VirtualizingPanel.IsVirtualizing" Value="True" />
+            <Setter Property="RowHeight" Value="32" />
+            <Setter Property="RowStyle" Value="{StaticResource ServerRowStyle}" />
+            <Setter Property="BorderThickness" Value="0" />
+        </Style>
+
+        <!-- Favorite star column, reused by each grid. -->
+        <DataTemplate x:Key="FavoriteCell">
+            <Button Style="{StaticResource GhostButton}"
+                    Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                    CommandParameter="{Binding}"
+                    ToolTip="Favorite">
+                <TextBlock Text="{Binding IsFavorite, Converter={StaticResource BoolToText}, ConverterParameter=★|☆}"
+                           FontSize="15" Foreground="{StaticResource ForgeAccentBrush}" />
+            </Button>
+        </DataTemplate>
+
+        <DataTemplate x:Key="LockCell">
+            <TextBlock Text="{Binding Password, Converter={StaticResource BoolToText}, ConverterParameter=🔒|}"
+                       HorizontalAlignment="Center" FontFamily="Segoe UI Symbol" />
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- ===== Top bar ===== -->
+        <DockPanel Grid.Row="0" Margin="16,12,16,8" LastChildFill="False">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+                <Image Source="pack://application:,,,/Assets/ForgeLauncher-256.png" Width="30" Height="30" Margin="0,0,10,0" />
+                <TextBlock Text="ForgeLauncher" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding AppVersion, StringFormat=v{0}}" Style="{StaticResource Muted}"
+                           VerticalAlignment="Bottom" Margin="8,0,0,3" />
+            </StackPanel>
+
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                <Ellipse Width="9" Height="9" Margin="0,0,6,0" VerticalAlignment="Center">
+                    <Ellipse.Style>
+                        <Style TargetType="Ellipse">
+                            <Setter Property="Fill" Value="{StaticResource ForgeBadBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding SteamConnected}" Value="True">
+                                    <Setter Property="Fill" Value="{StaticResource ForgeOkBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Ellipse.Style>
+                </Ellipse>
+                <TextBlock Text="{Binding SteamStatus}" VerticalAlignment="Center" MaxWidth="360"
+                           TextTrimming="CharacterEllipsis" ToolTip="{Binding SteamStatus}" />
+                <Button Content="Connect" Margin="8,0,0,0" Command="{Binding ConnectSteamCommand}"
+                        Visibility="{Binding SteamConnected, Converter={StaticResource InverseBoolToVisibility}}" />
+                <Button Content="Direct connect" Margin="16,0,0,0" Command="{Binding DirectConnectCommand}" />
+                <Button Content="Start DayZ" Margin="8,0,0,0" Command="{Binding LaunchMainMenuCommand}"
+                        ToolTip="Open DayZ's main menu without joining a server" />
+                <Button Content="Refresh" Margin="8,0,0,0" Command="{Binding RefreshCommand}" />
+            </StackPanel>
+        </DockPanel>
+
+        <!-- ===== Update banner ===== -->
+        <Border Grid.Row="1" Margin="16,0,16,8" Padding="12,8" CornerRadius="6"
+                Background="{StaticResource ForgeAccentBrush}"
+                Visibility="{Binding UpdateReady, Converter={StaticResource BoolToVisibility}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Restart to update" Command="{Binding ApplyUpdateCommand}" />
+                <TextBlock Foreground="{StaticResource ForgeOnAccentBrush}" VerticalAlignment="Center" FontWeight="SemiBold"
+                           Text="{Binding UpdateVersion, StringFormat=ForgeLauncher {0} is ready to install.}" />
+            </DockPanel>
+        </Border>
+
+        <!-- ===== Main content ===== -->
+        <Grid Grid.Row="2" Margin="16,0,16,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="270" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="370" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ----- Filters ----- -->
+            <Border Grid.Column="0" Style="{StaticResource Card}" Margin="0,0,12,0" Padding="0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,6,14,14" DataContext="{Binding Filter}">
+                    <StackPanel>
+                        <TextBlock Text="SEARCH" Style="{StaticResource SectionHeader}" />
+                        <TextBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Words in the server name, map, a mod name, or the address" />
+
+                        <TextBlock Text="PRESETS" Style="{StaticResource SectionHeader}" />
+                        <ComboBox ItemsSource="{Binding Presets}" DisplayMemberPath="Name"
+                                  SelectedItem="{Binding SelectedPreset}" />
+                        <UniformGrid Columns="3" Margin="0,6,0,0">
+                            <Button Content="Save" Command="{Binding SavePresetCommand}" Margin="0,0,4,0" />
+                            <Button Content="Delete" Command="{Binding DeletePresetCommand}" Margin="2,0,2,0" />
+                            <Button Content="Reset" Command="{Binding ResetCommand}" Margin="4,0,0,0" />
+                        </UniformGrid>
+
+                        <TextBlock Text="SERVER" Style="{StaticResource SectionHeader}" />
+                        <TextBlock Text="Map" Style="{StaticResource FieldLabel}" Margin="0,0,0,4" />
+                        <ComboBox ItemsSource="{Binding Maps}" SelectedItem="{Binding Map}" />
+
+                        <DockPanel Margin="0,10,0,0">
+                            <TextBlock Text="{Binding MaxPing, Converter={StaticResource ZeroToAny}, ConverterParameter=ms}"
+                                       DockPanel.Dock="Right" Style="{StaticResource Muted}" />
+                            <TextBlock Text="Max ping" FontSize="12" />
+                        </DockPanel>
+                        <Slider Minimum="0" Maximum="300" TickFrequency="10" IsSnapToTickEnabled="True"
+                                Value="{Binding MaxPing}" Margin="0,4,0,0" />
+
+                        <TextBlock Text="Players (min / max, 0 = any)" Style="{StaticResource FieldLabel}" />
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition />
+                            </Grid.ColumnDefinitions>
+                            <TextBox Grid.Column="0" Text="{Binding MinPlayers, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBox Grid.Column="2" Text="{Binding MaxPlayers, UpdateSourceTrigger=PropertyChanged}" />
+                        </Grid>
+
+                        <TextBlock Text="Perspective" Style="{StaticResource FieldLabel}" />
+                        <ComboBox ItemsSource="{Binding PerspectiveChoices}" DisplayMemberPath="Label"
+                                  SelectedValuePath="Value" SelectedValue="{Binding Perspective}" />
+
+                        <TextBlock Text="Type" Style="{StaticResource FieldLabel}" />
+                        <ComboBox ItemsSource="{Binding KindChoices}" DisplayMemberPath="Label"
+                                  SelectedValuePath="Value" SelectedValue="{Binding Kind}" />
+
+                        <TextBlock Text="Time of day" Style="{StaticResource FieldLabel}" />
+                        <ComboBox ItemsSource="{Binding TimeChoices}" DisplayMemberPath="Label"
+                                  SelectedValuePath="Value" SelectedValue="{Binding TimeOfDay}" />
+
+                        <CheckBox Content="Hide full servers" IsChecked="{Binding HideFull}" Margin="0,12,0,0" />
+                        <CheckBox Content="Hide empty servers" IsChecked="{Binding HideEmpty}" Margin="0,4,0,0" />
+                        <CheckBox Content="Hide passworded servers" IsChecked="{Binding HidePassworded}" Margin="0,4,0,0" />
+                        <CheckBox Content="Hide other game versions" IsChecked="{Binding HideWrongVersion}" Margin="0,4,0,0" />
+
+                        <TextBlock Text="MODS" Style="{StaticResource SectionHeader}" />
+                        <ComboBox ItemsSource="{Binding ModdedChoices}" DisplayMemberPath="Label"
+                                  SelectedValuePath="Value" SelectedValue="{Binding Modded}" />
+
+                        <TextBlock Text="Max mods (0 = any)" Style="{StaticResource FieldLabel}" />
+                        <TextBox Text="{Binding MaxMods, UpdateSourceTrigger=PropertyChanged}" />
+
+                        <TextBlock Text="Must have these mods" Style="{StaticResource FieldLabel}" />
+                        <TextBox Text="{Binding RequiredMods, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Comma-separated mod names or Workshop IDs, e.g. Expansion, CF" />
+
+                        <TextBlock Text="Must NOT have these mods" Style="{StaticResource FieldLabel}" />
+                        <TextBox Text="{Binding ExcludedMods, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Comma-separated mod names or Workshop IDs, e.g. Trader" />
+                        <TextBlock Text="Names match partially, so &quot;expansion&quot; matches every Expansion mod."
+                                   Style="{StaticResource Muted}" Margin="0,6,0,0" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <!-- ----- Tabs ----- -->
+            <TabControl Grid.Column="1" SelectedIndex="{Binding SelectedTab}">
+                <TabItem Header="Servers">
+                    <DataGrid x:Name="ServerGrid" Style="{StaticResource ServerGridStyle}"
+                              SelectionChanged="OnGridSelectionChanged" MouseDoubleClick="OnGridDoubleClick">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="" Width="34" CellTemplate="{StaticResource FavoriteCell}"
+                                                    SortMemberPath="IsFavorite" />
+                            <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
+                            <DataGridTextColumn Header="Map" Binding="{Binding Map}" Width="110" />
+                            <DataGridTextColumn Header="Players" Binding="{Binding PlayersText}" SortMemberPath="Players" Width="72" />
+                            <DataGridTextColumn Header="Ping" Binding="{Binding PingText}" SortMemberPath="PingSort" Width="58" />
+                            <DataGridTextColumn Header="Time" Binding="{Binding Time}" Width="58" />
+                            <DataGridTextColumn Header="Mods" Binding="{Binding ModsText}" SortMemberPath="ModCount" Width="58" />
+                            <DataGridTextColumn Header="View" Binding="{Binding Perspective}" Width="52" />
+                            <DataGridTemplateColumn Header="🔒" Width="38" CellTemplate="{StaticResource LockCell}"
+                                                    SortMemberPath="Password" />
+                            <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="96" />
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </TabItem>
+
+                <TabItem Header="Favorites">
+                    <Grid>
+                        <DataGrid x:Name="FavoritesGrid" Style="{StaticResource ServerGridStyle}"
+                                  ItemsSource="{Binding Favorites}"
+                                  SelectionChanged="OnGridSelectionChanged" MouseDoubleClick="OnGridDoubleClick">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="" Width="34" CellTemplate="{StaticResource FavoriteCell}" />
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
+                                <DataGridTextColumn Header="Map" Binding="{Binding Map}" Width="110" />
+                                <DataGridTextColumn Header="Players" Binding="{Binding PlayersText}" SortMemberPath="Players" Width="72" />
+                                <DataGridTextColumn Header="Ping" Binding="{Binding PingText}" SortMemberPath="PingSort" Width="58" />
+                                <DataGridTextColumn Header="Mods" Binding="{Binding ModsText}" SortMemberPath="ModCount" Width="58" />
+                                <DataGridTextColumn Header="Address" Binding="{Binding Address}" Width="150" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="No favorites yet. Click the ☆ next to a server to add it."
+                                   Style="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Visibility="{Binding Favorites.Count, Converter={StaticResource ZeroCountToVisibility}}" />
+                    </Grid>
+                </TabItem>
+
+                <TabItem Header="History">
+                    <Grid>
+                        <DataGrid x:Name="HistoryGrid" Style="{StaticResource ServerGridStyle}"
+                                  ItemsSource="{Binding History}"
+                                  SelectionChanged="OnGridSelectionChanged" MouseDoubleClick="OnGridDoubleClick">
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="" Width="34" CellTemplate="{StaticResource FavoriteCell}" />
+                                <DataGridTextColumn Header="Name" Binding="{Binding Name}" Width="*" />
+                                <DataGridTextColumn Header="Map" Binding="{Binding Map}" Width="110" />
+                                <DataGridTextColumn Header="Players" Binding="{Binding PlayersText}" SortMemberPath="Players" Width="72" />
+                                <DataGridTextColumn Header="Ping" Binding="{Binding PingText}" SortMemberPath="PingSort" Width="58" />
+                                <DataGridTextColumn Header="Mods" Binding="{Binding ModsText}" SortMemberPath="ModCount" Width="58" />
+                                <DataGridTextColumn Header="Address" Binding="{Binding Address}" Width="150" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                        <TextBlock Text="Servers you join show up here."
+                                   Style="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Visibility="{Binding History.Count, Converter={StaticResource ZeroCountToVisibility}}" />
+                    </Grid>
+                </TabItem>
+
+                <TabItem Header="Mods">
+                    <DockPanel DataContext="{Binding Mods}">
+                        <DockPanel DockPanel.Dock="Top" Margin="0,8,0,8">
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Refresh" Command="{Binding RefreshCommand}" />
+                                <Button Content="Clean up unused" Command="{Binding CleanupCommand}" Margin="8,0,0,0"
+                                        ToolTip="Unsubscribe from mods none of your favorite or recent servers use" />
+                                <Button Content="Verify / repair" Command="{Binding VerifyCommand}" Margin="8,0,0,0"
+                                        ToolTip="Have Steam verify DayZ and its mods, re-downloading broken files" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" Style="{StaticResource Muted}" FontSize="13" />
+                        </DockPanel>
+                        <ProgressBar DockPanel.Dock="Top" IsIndeterminate="True" Height="3" Margin="0,0,0,6"
+                                     Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
+                        <DataGrid x:Name="ModsGrid" ItemsSource="{Binding Items}" AutoGenerateColumns="False" IsReadOnly="True"
+                                  CanUserAddRows="False" HeadersVisibility="Column" GridLinesVisibility="None"
+                                  SelectionMode="Single" RowHeight="32" BorderThickness="0">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Mod" Binding="{Binding Title}" Width="*" />
+                                <DataGridTextColumn Header="Size" Binding="{Binding SizeText}" SortMemberPath="SizeBytes" Width="80" />
+                                <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="110" />
+                                <DataGridTextColumn Header="Updated" Binding="{Binding UpdatedText}" SortMemberPath="UpdatedUtc" Width="96" />
+                                <DataGridTextColumn Header="Used by" Binding="{Binding UsageText}" SortMemberPath="ServersUsing" Width="220" />
+                                <DataGridTemplateColumn Header="" Width="230">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Button Content="Folder" Padding="8,2" Margin="0,0,4,0"
+                                                        Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                        CommandParameter="{Binding}" />
+                                                <Button Content="Workshop" Padding="8,2" Margin="0,0,4,0"
+                                                        Command="{Binding DataContext.OpenWorkshopCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                        CommandParameter="{Binding}" />
+                                                <Button Content="Remove" Padding="8,2"
+                                                        Command="{Binding DataContext.UnsubscribeCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                                        CommandParameter="{Binding}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </DockPanel>
+                </TabItem>
+
+                <TabItem Header="Settings">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" DataContext="{Binding Settings}">
+                        <StackPanel Margin="4,8,16,16" MaxWidth="720" HorizontalAlignment="Left">
+                            <TextBlock Text="DAYZ" Style="{StaticResource SectionHeader}" Margin="0,4,0,6" />
+                            <TextBlock Text="Game folder" Style="{StaticResource FieldLabel}" />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Auto-detect" Command="{Binding DetectDayZCommand}" Margin="6,0,0,0" />
+                                <Button DockPanel.Dock="Right" Content="Browse..." Command="{Binding BrowseDayZCommand}" Margin="6,0,0,0" />
+                                <TextBox Text="{Binding EffectiveDayZPath, Mode=OneWay}" IsReadOnly="True" />
+                            </DockPanel>
+
+                            <TextBlock Text="Profile name (your in-game name)" Style="{StaticResource FieldLabel}" />
+                            <TextBox Text="{Binding ProfileName}" MaxWidth="320" HorizontalAlignment="Left" Width="320" />
+
+                            <TextBlock Text="LAUNCH OPTIONS" Style="{StaticResource SectionHeader}" />
+                            <WrapPanel>
+                                <CheckBox Content="Skip splash screen" IsChecked="{Binding NoSplash}" Margin="0,0,18,6" />
+                                <CheckBox Content="Skip intro" IsChecked="{Binding SkipIntro}" Margin="0,0,18,6" />
+                                <CheckBox Content="Empty main menu world (faster loading)" IsChecked="{Binding WorldEmpty}" Margin="0,0,18,6" />
+                                <CheckBox Content="Keep running when unfocused" IsChecked="{Binding NoPause}" Margin="0,0,18,6" />
+                                <CheckBox Content="Windowed" IsChecked="{Binding Windowed}" Margin="0,0,18,6" />
+                            </WrapPanel>
+                            <Grid Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition />
+                                    <ColumnDefinition Width="12" />
+                                    <ColumnDefinition />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="CPU cores (0 = auto)" Style="{StaticResource FieldLabel}" />
+                                    <TextBox Text="{Binding CpuCount}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Extra threads (0 = auto)" Style="{StaticResource FieldLabel}" />
+                                    <TextBox Text="{Binding ExThreads}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="4">
+                                    <TextBlock Text="Max memory MB (0 = auto)" Style="{StaticResource FieldLabel}" />
+                                    <TextBox Text="{Binding MaxMem}" />
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Text="Extra arguments" Style="{StaticResource FieldLabel}" />
+                            <TextBox Text="{Binding CustomArgs}" />
+                            <TextBlock Text="Command preview" Style="{StaticResource FieldLabel}" />
+                            <TextBox Text="{Binding LaunchPreview, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                                     FontFamily="Consolas" FontSize="12" />
+
+                            <TextBlock Text="Launch method" Style="{StaticResource FieldLabel}" />
+                            <ComboBox ItemsSource="{Binding LaunchMethodChoices}" DisplayMemberPath="Label"
+                                      SelectedValuePath="Value" SelectedValue="{Binding LaunchMethod}" Width="320" HorizontalAlignment="Left" />
+                            <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0"
+                                       Text="Through Steam is the safest. Use Direct if Steam asks about launch options every time." />
+                            <TextBlock Text="BattlEye arguments (Direct only)" Style="{StaticResource FieldLabel}" />
+                            <TextBox Text="{Binding BattlEyeArgs}" Width="320" HorizontalAlignment="Left" />
+
+                            <TextBlock Text="MODS" Style="{StaticResource SectionHeader}" />
+                            <CheckBox Content="Check every mod for updates before joining (recommended)" IsChecked="{Binding ForceModUpdateCheck}" Margin="0,0,0,6" />
+                            <CheckBox Content="Tidy old mod links in the DayZ folder when joining" IsChecked="{Binding PruneUnusedLinks}" Margin="0,0,0,6" />
+
+                            <TextBlock Text="APP" Style="{StaticResource SectionHeader}" />
+                            <TextBlock Text="Theme" Style="{StaticResource FieldLabel}" />
+                            <ComboBox ItemsSource="{Binding ThemeChoices}" DisplayMemberPath="Label"
+                                      SelectedValuePath="Value" SelectedValue="{Binding Theme}" Width="200" HorizontalAlignment="Left" />
+                            <CheckBox Content="Minimize ForgeLauncher when DayZ starts" IsChecked="{Binding MinimizeOnLaunch}" Margin="0,12,0,6" />
+                            <CheckBox Content="Check for ForgeLauncher updates automatically" IsChecked="{Binding CheckForUpdates}" Margin="0,0,0,6" />
+
+                            <TextBlock Text="ADVANCED" Style="{StaticResource SectionHeader}" />
+                            <TextBlock Text="Server list URL" Style="{StaticResource FieldLabel}" />
+                            <TextBox Text="{Binding ServerListUrl}" />
+                            <TextBlock Text="Pings per second" Style="{StaticResource FieldLabel}" />
+                            <TextBox Text="{Binding PingRatePerSecond}" Width="120" HorizontalAlignment="Left" />
+                            <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0"
+                                       Text="Lower this if pings look wrong on a slow connection or router." />
+
+                            <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                                <Button Content="Open data folder" Command="{Binding OpenDataFolderCommand}" />
+                                <Button Content="ForgeLauncher on GitHub" Command="{Binding OpenRepoCommand}" Margin="8,0,0,0" />
+                            </StackPanel>
+                            <TextBlock Style="{StaticResource Muted}" Margin="0,12,0,0"
+                                       Text="ForgeLauncher isn't affiliated with Bohemia Interactive or the DZSA Launcher. Server list data comes from the DZSA Launcher's public API." />
+                        </StackPanel>
+                    </ScrollViewer>
+                </TabItem>
+            </TabControl>
+
+            <!-- ----- Details ----- -->
+            <Border Grid.Column="2" Style="{StaticResource Card}" Margin="12,0,0,0" DataContext="{Binding Details}">
+                <Grid>
+                    <TextBlock Text="Pick a server to see its details." Style="{StaticResource Muted}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Visibility="{Binding HasServer, Converter={StaticResource InverseBoolToVisibility}}" />
+
+                    <DockPanel Visibility="{Binding HasServer, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel DockPanel.Dock="Top">
+                            <TextBlock Text="{Binding Server.Name}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                            <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0">
+                                <Run Text="{Binding Server.Address, Mode=OneWay}" />
+                                <Run Text="  ·  " />
+                                <Run Text="{Binding Server.Map, Mode=OneWay}" />
+                            </TextBlock>
+
+                            <UniformGrid Columns="4" Margin="0,12,0,0">
+                                <StackPanel>
+                                    <TextBlock Text="Players" Style="{StaticResource Muted}" />
+                                    <TextBlock Text="{Binding Server.PlayersText}" FontSize="15" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="Ping" Style="{StaticResource Muted}" />
+                                    <TextBlock Text="{Binding Server.PingText}" FontSize="15" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="Time" Style="{StaticResource Muted}" />
+                                    <TextBlock Text="{Binding Server.Time}" FontSize="15" FontWeight="SemiBold" />
+                                </StackPanel>
+                                <StackPanel>
+                                    <TextBlock Text="View" Style="{StaticResource Muted}" />
+                                    <TextBlock Text="{Binding Server.Perspective}" FontSize="15" FontWeight="SemiBold" />
+                                </StackPanel>
+                            </UniformGrid>
+
+                            <WrapPanel Margin="0,8,0,0">
+                                <TextBlock Style="{StaticResource Muted}" Margin="0,0,12,0">
+                                    <Run Text="Version" />
+                                    <Run Text="{Binding Server.Version, Mode=OneWay}" />
+                                </TextBlock>
+                                <TextBlock Text="Password protected" Style="{StaticResource Muted}" Margin="0,0,12,0"
+                                           Visibility="{Binding Server.Password, Converter={StaticResource BoolToVisibility}}" />
+                                <TextBlock Text="Official" Style="{StaticResource Muted}"
+                                           Visibility="{Binding Server.IsOfficial, Converter={StaticResource BoolToVisibility}}" />
+                            </WrapPanel>
+
+                            <TextBlock Text="{Binding QueryError}" Foreground="{StaticResource ForgeWarnBrush}" TextWrapping="Wrap"
+                                       Margin="0,6,0,0" FontSize="12" />
+
+                            <Button Content="Join server" Style="{StaticResource PrimaryButton}" Margin="0,12,0,0" FontSize="15"
+                                    Command="{Binding DataContext.JoinCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            <UniformGrid Columns="3" Margin="0,8,0,0">
+                                <Button Command="{Binding DataContext.ToggleFavoriteCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Content="{Binding Server.IsFavorite, Converter={StaticResource BoolToText}, ConverterParameter=★ Favorite|☆ Favorite}"
+                                        Margin="0,0,4,0" />
+                                <Button Content="Copy IP" Margin="2,0,2,0"
+                                        Command="{Binding DataContext.CopyAddressCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                                <Button Content="BattleMetrics" Margin="4,0,0,0"
+                                        Command="{Binding DataContext.OpenBattleMetricsCommand, RelativeSource={RelativeSource AncestorType=Window}}" />
+                            </UniformGrid>
+
+                            <DockPanel Margin="0,16,0,4">
+                                <Button DockPanel.Dock="Right" Content="↻" Command="{Binding RefreshCommand}" Padding="8,0"
+                                        ToolTip="Re-query the server and refresh mod status" />
+                                <TextBlock Text="MODS" Style="{StaticResource SectionHeader}" Margin="0" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding ModSummary}" Style="{StaticResource Muted}" />
+                            <ProgressBar IsIndeterminate="True" Height="3" Margin="0,6,0,0"
+                                         Visibility="{Binding IsLoadingMods, Converter={StaticResource BoolToVisibility}}" />
+                        </StackPanel>
+
+                        <!-- Players (bottom) -->
+                        <StackPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Content="Load players" Command="{Binding LoadPlayersCommand}" Padding="8,2" />
+                                <TextBlock Text="PLAYERS" Style="{StaticResource SectionHeader}" Margin="0" VerticalAlignment="Center" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding PlayersNote}" Style="{StaticResource Muted}" Margin="0,4,0,0" />
+                            <ListBox ItemsSource="{Binding Players}" MaxHeight="140" Margin="0,4,0,0" BorderThickness="0"
+                                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel>
+                                            <TextBlock DockPanel.Dock="Right" Text="{Binding Duration}" Style="{StaticResource Muted}" />
+                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+
+                        <!-- Mod list fills the middle -->
+                        <ListBox x:Name="DetailsModList" ItemsSource="{Binding Mods}" Margin="0,6,0,0" BorderThickness="0"
+                                 MouseDoubleClick="OnModDoubleClick"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 VirtualizingPanel.IsVirtualizing="True">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel ToolTip="Double-click to open on the Workshop" Background="Transparent">
+                                        <Border DockPanel.Dock="Right" CornerRadius="4" Padding="6,1" Margin="6,0,0,0"
+                                                Background="{Binding Status, Converter={StaticResource ModStatusToBrush}}">
+                                            <TextBlock Text="{Binding StatusText}" FontSize="11" Foreground="White" />
+                                        </Border>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding SizeText}" Style="{StaticResource Muted}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ===== Status bar ===== -->
+        <DockPanel Grid.Row="3" Margin="16,8,16,10">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <ProgressBar Width="120" Height="4" Margin="0,0,10,0" VerticalAlignment="Center"
+                             Value="{Binding PingPercent}" Maximum="100"
+                             Visibility="{Binding IsPinging, Converter={StaticResource BoolToVisibility}}"
+                             ToolTip="Pinging servers" />
+                <TextBlock Text="{Binding CountText}" Style="{StaticResource Muted}" VerticalAlignment="Center" />
+                <TextBlock Text="{Binding GameVersion, StringFormat=DayZ {0}, TargetNullValue=DayZ not found}"
+                           Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="14,0,0,0" />
+            </StackPanel>
+            <ProgressBar DockPanel.Dock="Left" IsIndeterminate="True" Width="80" Height="4" Margin="0,0,10,0"
+                         VerticalAlignment="Center"
+                         Visibility="{Binding IsLoading, Converter={StaticResource BoolToVisibility}}" />
+            <TextBlock Text="{Binding StatusText}" Style="{StaticResource Muted}" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+        </DockPanel>
+
+        <!-- ===== Join overlay ===== -->
+        <Grid Grid.RowSpan="4" Background="{StaticResource ForgeOverlayBrush}"
+              Visibility="{Binding Join.IsBusy, Converter={StaticResource BoolToVisibility}}">
+            <Border Width="480" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="24" CornerRadius="10"
+                    Background="#FF1F1E1D" BorderBrush="{StaticResource ForgeAccentBrush}" BorderThickness="1"
+                    TextElement.Foreground="White"
+                    DataContext="{Binding Join}">
+                <StackPanel>
+                    <TextBlock Text="{Binding Title}" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Stage}" Margin="0,12,0,6" />
+                    <ProgressBar Height="6" Maximum="100" Value="{Binding Percent}" IsIndeterminate="{Binding IsIndeterminate}" />
+                    <TextBlock Text="{Binding Detail}" Style="{StaticResource Muted}" Margin="0,8,0,0" />
+                    <Button Content="Cancel" Command="{Binding CancelCommand}" HorizontalAlignment="Right" Margin="0,16,0,0" MinWidth="90" />
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

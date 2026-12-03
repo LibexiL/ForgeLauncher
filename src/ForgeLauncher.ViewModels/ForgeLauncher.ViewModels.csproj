@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- All UI logic lives here (no WPF types), so it builds and runs anywhere; the WPF app is just views. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>ForgeLauncher.ViewModels</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\ForgeLauncher.Core\ForgeLauncher.Core.csproj" />
+    <ProjectReference Include="..\ForgeLauncher.Steam\ForgeLauncher.Steam.csproj" />
+  </ItemGroup>
+
+</Project>
